@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Yan & Him's Love Adventure</title>
+    <script src="https://gs.jurieo.com/gemini/gstatic/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://gs.jurieo.com/gemini/gstatic/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://gs.jurieo.com/gemini/fonts-googleapis/css2?family=Noto+Serif+JP:wght@700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #fdf7f8; color: #4a5d4e; margin: 0; padding: 0; }
+        .sakura-pink { background-color: #ffb7c5; }
+        .matcha-green { background-color: #98ad7d; }
+        .jp-title { font-family: 'Noto Serif JP', serif; }
+        .app-card { background: white; border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); border: 1px solid rgba(237, 180, 199, 0.1); overflow: hidden; }
+        .avatar-frame { position: relative; width: 80px; height: 80px; border-radius: 50%; border: 4px solid white; box-shadow: 0 4px 10px rgba(0,0,0,0.1); overflow: hidden; background: white; cursor: pointer; }
+        .avatar-frame img { width: 100%; height: 100%; object-fit: cover; }
+        .bg-pattern { background-image: radial-gradient(#ffb7c5 0.5px, transparent 0.5px); background-size: 20px 20px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        /* 留言板氣泡樣式 */
+        .msg-yan { background-color: #fff0f3; border-radius: 18px 18px 2px 18px; border: 1px solid #ffdae0; }
+        .msg-him { background-color: #f0f7ff; border-radius: 18px 18px 18px 2px; border: 1px solid #dae9ff; }
+    </style>
+</head>
+<body class="bg-pattern">
+
+<div id="app" class="max-w-md mx-auto min-h-screen relative pb-32">
+    
+    <header v-show="activeNav !== 'board'" class="relative h-48 overflow-hidden border-b-2 border-pink-100 transition-all">
+        <img src="cover.png" class="w-full h-full object-cover" onerror="this.src='https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=1000'">
+        <div class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-6">
+            <h1 class="text-white text-xl jp-title font-bold tracking-wider">Yan & Him Adventure ✨</h1>
+        </div>
+    </header>
+
+    <main class="p-5">
+        
+        <div v-show="activeNav === 'home'" class="space-y-6">
+            <div class="flex justify-center -mt-14 mb-4 relative z-10 gap-3">
+                <div class="avatar-frame" @click="triggerUpload('yan')"><img :src="avatars.yan"></div>
+                <div class="avatar-frame" @click="triggerUpload('him')"><img :src="avatars.him"></div>
+                <input type="file" ref="yanInput" class="hidden" @change="handleUpload($event, 'yan')">
+                <input type="file" ref="himInput" class="hidden" @change="handleUpload($event, 'him')">
+            </div>
+
+            <div @click="editNextStop" class="app-card bg-slate-800 p-8 text-white text-center shadow-lg relative overflow-hidden active:scale-95 transition">
+                <div class="absolute top-0 left-0 w-full h-full opacity-20 bg-[url('https://www.transparenttextures.com/patterns/world-map.png')]"></div>
+                <p class="text-[10px] tracking-[0.3em] opacity-70 uppercase font-bold mb-2">Next Destination</p>
+                <h2 class="text-4xl font-black mb-1 jp-title text-yellow-300">{{ nextStop.place || '設定地點' }}</h2>
+                <p class="text-sm font-light tracking-widest mt-3">{{ nextStop.date || '我們下一個目標' }}</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div @click="openStudy('fish')" class="app-card p-5 flex flex-col items-center justify-center border-2 border-pink-50 cursor-pointer">
+                    <i class="fas fa-fish text-pink-300 text-3xl mb-2"></i>
+                    <span class="text-sm font-bold jp-title">魚魚研究</span>
+                </div>
+                <div @click="openStudy('matcha')" class="app-card p-5 flex flex-col items-center justify-center border-2 border-green-50 cursor-pointer">
+                    <i class="fas fa-leaf text-green-400 text-3xl mb-2"></i>
+                    <span class="text-sm font-bold jp-title">抹茶研究</span>
+                </div>
+            </div>
+            
+            <button @click="pickRandom" class="w-full app-card p-4 flex items-center justify-center gap-3 border-2 border-yellow-200 bg-yellow-50 text-yellow-700">
+                <i class="fas fa-dice text-2xl"></i>
+                <span class="font-bold jp-title text-sm">隨機挑戰一個項目</span>
+            </button>
+        </div>
+
+        <div v-show="activeNav === 'board'" class="space-y-6 pt-4">
+            <h3 class="jp-title text-pink-400 font-bold text-xl px-1">我們的留言板 💌</h3>
+            
+            <div class="app-card p-4 bg-white shadow-md">
+                <div class="flex gap-2 mb-3">
+                    <button @click="msgForm.who = 'Yan'" :class="msgForm.who === 'Yan' ? 'sakura-pink text-white' : 'bg-gray-100'" class="px-4 py-1 rounded-full text-xs font-bold transition">Yan</button>
+                    <button @click="msgForm.who = 'Him'" :class="msgForm.who === 'Him' ? 'bg-blue-400 text-white' : 'bg-gray-100'" class="px-4 py-1 rounded-full text-xs font-bold transition">Him</button>
+                </div>
+                <div class="flex gap-2">
+                    <input v-model="msgForm.text" @keyup.enter="sendMsg" type="text" placeholder="想跟對方說什麼？" class="flex-1 bg-gray-50 rounded-xl px-4 py-2 text-sm outline-none focus:ring-1 focus:ring-pink-200">
+                    <button @click="sendMsg" class="sakura-pink text-white w-10 h-10 rounded-xl flex items-center justify-center"><i class="fas fa-paper-plane"></i></button>
+                </div>
+            </div>
+
+            <div class="space-y-4 pb-10">
+                <div v-for="m in messages" :key="m.id" :class="m.who === 'Yan' ? 'flex-row-reverse' : ''" class="flex items-start gap-2 group">
+                    <div :class="m.who === 'Yan' ? 'msg-yan' : 'msg-him'" class="max-w-[80%] p-4 shadow-sm relative">
+                        <button @click="deleteMsg(m.id)" class="absolute -top-2 -right-2 bg-white text-gray-300 rounded-full w-5 h-5 flex items-center justify-center text-[10px] shadow-sm opacity-0 group-hover:opacity-100 transition"><i class="fas fa-times"></i></button>
+                        <p class="text-sm text-gray-700 leading-relaxed">{{ m.text }}</p>
+                        <p class="text-[9px] text-gray-400 mt-2 text-right">{{ m.time }} · {{ m.who }}</p>
+                    </div>
+                </div>
+                <div v-if="messages.length === 0" class="text-center py-20 text-gray-300 text-xs italic">還沒有留言，快寫第一封信吧！</div>
+            </div>
+        </div>
+
+        <div v-show="activeNav === 'list'">
+            <div v-for="w in filteredPending" :key="w.id" class="app-card p-4 mb-3 flex items-center justify-between">
+                <div class="flex-1 pr-4">
+                    <div class="flex gap-2 mb-1"><span class="text-[9px] bg-pink-50 text-pink-400 px-2 py-0.5 rounded">{{ w.category }}</span></div>
+                    <h4 class="font-bold text-sm text-gray-700">{{ w.title }}</h4>
+                </div>
+                <div class="flex gap-3">
+                    <button @click="removeWish(w.id)" class="text-gray-200 hover:text-red-400"><i class="fas fa-trash-alt text-lg"></i></button>
+                    <button @click="completeWish(w)" class="text-gray-200 hover:text-green-500"><i class="fas fa-check-circle text-2xl"></i></button>
+                </div>
+            </div>
+        </div>
+
+        <div v-show="activeNav === 'study'">
+            <div v-for="w in studyList" :key="w.id" class="app-card p-4 mb-3 flex justify-between items-center border-l-4 border-matcha-green">
+                <span class="text-sm font-medium text-gray-700">{{ w.title }}</span>
+                <button @click="completeWish(w)" class="text-gray-200 hover:text-green-500"><i class="fas fa-check-circle text-xl"></i></button>
+            </div>
+        </div>
+        <div v-show="activeNav === 'memory'">
+            <div v-for="m in completedWishes" :key="m.id" class="app-card p-4 mb-4 border-l-4 border-pink-200">
+                <p class="text-[9px] text-gray-400 mb-1">{{ m.doneDate }}</p>
+                <h4 class="font-bold text-sm text-gray-700">{{ m.title }}</h4>
+                <p class="text-[11px] text-pink-400 mt-2 italic">"{{ m.diary }}"</p>
+            </div>
+        </div>
+    </main>
+
+    <button v-show="activeNav === 'list' || activeNav === 'home'" @click="showAdd = true" class="fixed bottom-24 right-6 w-14 h-14 sakura-pink text-white rounded-full shadow-2xl flex items-center justify-center text-2xl z-50 active:scale-90 transition"><i class="fas fa-plus"></i></button>
+
+    <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t h-20 flex justify-around items-center px-4 z-40 shadow-lg">
+        <div @click="activeNav = 'home'" :class="activeNav === 'home' ? 'text-pink-400' : 'text-gray-300'" class="flex flex-col items-center"><i class="fas fa-home"></i><span class="text-[8px] font-bold">首頁</span></div>
+        <div @click="activeNav = 'list'" :class="activeNav === 'list' ? 'text-pink-400' : 'text-gray-300'" class="flex flex-col items-center"><i class="fas fa-list"></i><span class="text-[8px] font-bold">清單</span></div>
+        <div @click="activeNav = 'board'" :class="activeNav === 'board' ? 'text-pink-400' : 'text-gray-300'" class="flex flex-col items-center"><i class="fas fa-envelope-open-text text-xl"></i><span class="text-[8px] font-bold">留言</span></div>
+        <div @click="activeNav = 'study'" :class="activeNav === 'study' ? 'text-pink-400' : 'text-gray-300'" class="flex flex-col items-center"><i class="fas fa-utensils"></i><span class="text-[8px] font-bold">研究</span></div>
+        <div @click="activeNav = 'memory'" :class="activeNav === 'memory' ? 'text-pink-400' : 'text-gray-300'" class="flex flex-col items-center"><i class="fas fa-heart"></i><span class="text-[8px] font-bold">回憶</span></div>
+    </nav>
+    
+    <div v-if="showAdd" class="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-6 backdrop-blur-sm">
+        <div class="bg-white w-full rounded-3xl p-6 shadow-2xl space-y-5">
+            <h3 class="font-bold text-center jp-title">新願望</h3>
+            <div class="flex gap-2"><button @click="form.who='Yan'" :class="form.who==='Yan'?'sakura-pink text-white':'bg-gray-100'" class="flex-1 py-2 rounded-xl text-sm font-bold">Yan</button><button @click="form.who='Him'" :class="form.who==='Him'?'bg-blue-400 text-white':'bg-gray-100'" class="flex-1 py-2 rounded-xl text-sm font-bold">Him</button></div>
+            <input v-model="form.title" type="text" placeholder="內容..." class="w-full border-b p-2 outline-none text-sm">
+            <div class="flex gap-3 mt-4"><button @click="showAdd=false" class="flex-1 py-3 bg-gray-50 rounded-xl text-gray-400 text-sm">取消</button><button @click="save" class="flex-1 py-3 sakura-pink text-white rounded-xl font-bold text-sm">許願</button></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Firebase 配置
+const firebaseConfig = {
+  apiKey: "AIzaSyDlCv_XVkP62y9rJ3Lsd6-L3b8nnc4cijU",
+  authDomain: "yanhim-5ba01.firebaseapp.com",
+  projectId: "yanhim-5ba01",
+  databaseURL: "https://yanhim-5ba01-default-rtdb.firebaseio.com/",
+  storageBucket: "yanhim-5ba01.firebasestorage.app",
+  messagingSenderId: "602797494035",
+  appId: "1:602797494035:web:d1a7f11e8610e4b25f94e6",
+  measurementId: "G-7T7M2FW0FJ"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const { createApp, ref, computed, onMounted } = Vue;
+createApp({
+    setup() {
+        const activeNav = ref('home');
+        const studyTab = ref('fish');
+        const showAdd = ref(false);
+        const randomWish = ref(null);
+        const wishes = ref([]);
+        const messages = ref([]);
+        const nextStop = ref({ place: '', date: '' });
+        const msgForm = ref({ text: '', who: 'Yan' });
+        const form = ref({ title: '', region: '香港', category: '想去的地方', who: 'Yan' });
+        const avatars = ref({ yan: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Yan', him: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Him' });
+
+        onMounted(() => {
+            db.ref('wishes').on('value', (s) => { wishes.value = s.val() ? Object.values(s.val()).reverse() : []; });
+            db.ref('messages').on('value', (s) => { messages.value = s.val() ? Object.values(s.val()).reverse() : []; });
+            db.ref('nextStop').on('value', (s) => { if(s.val()) nextStop.value = s.val(); });
+            const savedAvatars = localStorage.getItem('yan_him_avatars_vFinal');
+            if (savedAvatars) avatars.value = JSON.parse(savedAvatars);
+        });
+
+        const sendMsg = () => {
+            if(!msgForm.value.text) return;
+            const id = Date.now();
+            const time = new Date().toLocaleString('zh-TW', { hour12:false, month:'numeric', day:'numeric', hour:'numeric', minute:'numeric' });
+            db.ref('messages/' + id).set({ ...msgForm.value, id, time });
+            msgForm.value.text = '';
+        };
+
+        const deleteMsg = (id) => { if(confirm("刪除這條留言？")) db.ref('messages/' + id).remove(); };
+        const save = () => { if(!form.value.title) return; const id = Date.now(); db.ref('wishes/' + id).set({ ...form.value, id, done: false }); showAdd.value = false; form.value.title = ''; };
+        const editNextStop = () => { const place = prompt("下一站去哪？", nextStop.value.place); if(place!==null){ const date = prompt("何時出發？", nextStop.value.date); db.ref('nextStop').set({ place, date: date || '' }); } };
+        const pickRandom = () => { const pending = wishes.value.filter(w => !w.done); if(pending.length===0) return alert("清單是空的"); randomWish.value = pending[Math.floor(Math.random() * pending.length)]; };
+        const completeWish = (w) => { const c = prompt("心情？", "開心！"); if(c!==null) db.ref('wishes/'+w.id).update({ done:true, doneDate:new Date().toLocaleDateString(), diary:c || "達成！" }); };
+        const removeWish = (id) => { if(confirm("刪除？")) db.ref('wishes/'+id).remove(); };
+        const handleUpload = (e,p) => { const file = e.target.files[0]; const reader = new FileReader(); reader.onload = (ev) => { avatars.value[p] = ev.target.result; localStorage.setItem('yan_him_avatars_vFinal', JSON.stringify(avatars.value)); }; reader.readAsDataURL(file); };
+        
+        const openStudy = (type) => { studyTab.value = type; activeNav.value = 'study'; };
+        const filteredPending = computed(() => wishes.value.filter(w => !w.done));
+        const completedWishes = computed(() => wishes.value.filter(w => w.done));
+        const studyList = computed(() => wishes.value.filter(w => !w.done && w.category === (studyTab.value === 'fish' ? '魚魚' : '抹茶')));
+
+        return { 
+            activeNav, studyTab, showAdd, randomWish, wishes, messages, form, msgForm, avatars, nextStop,
+            sendMsg, deleteMsg, save, editNextStop, pickRandom, completeWish, removeWish, handleUpload, openStudy,
+            filteredPending, completedWishes, studyList
+        };
+    },
+    methods: { triggerUpload(p) { this.$refs[p + 'Input'].click(); } }
+}).mount('#app');
+</script>
+</body>
+</html>
